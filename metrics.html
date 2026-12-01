@@ -25,22 +25,26 @@ const labels={visitors:"Visitors",tool_starts:"Tool starts",tool_completions:"To
 const pct=v=>v==null?"—":v+"%";
 async function loadTester(){
  try{
-  const r=await fetch(API+"/api/tester-status");
+  const r=await fetch(API+"/api/tester-status?fresh="+Date.now(),{cache:"no-store"});
   const d=await r.json(); if(!r.ok)throw new Error();
   document.querySelector("#testerStatus").innerHTML='<b>'+d.used+' / '+d.limit+'</b> places used · <b>'+d.remaining+'</b> remaining · <b>'+d.feedback_received+'</b> feedback responses · <b>'+d.quotable_feedback+'</b> permitted testimonials';
  }catch(e){document.querySelector("#testerStatus").textContent="Tester status unavailable."}
 }
 async function load(){
  const days=document.querySelector("#days").value;
- const status=document.querySelector("#status"); status.textContent="Loading…";
+ const status=document.querySelector("#status"); status.classList.remove("error"); status.textContent="Loading…";
  try{
-  const r=await fetch(API+"/api/funnel?days="+encodeURIComponent(days));
+  const r=await fetch(API+"/api/funnel?days="+encodeURIComponent(days)+"&fresh="+Date.now(),{cache:"no-store"});
   const d=await r.json(); if(!r.ok)throw new Error(d.error||"Could not load funnel.");
-  status.textContent="Last refreshed "+new Date(d.generated_at).toLocaleString()+" · "+d.days+" day window";
+  const generated=new Date(d.generated_at);
+  if(!Number.isFinite(generated.getTime())||Math.abs(Date.now()-generated.getTime())>15*60*1000){
+   throw new Error("The statistics API returned an outdated report. Refresh cannot show reliable live figures yet.");
+  }
+  status.textContent="Last refreshed "+generated.toLocaleString()+" · "+d.days+" day window";
   document.querySelector("#cards").innerHTML=d.stages.map(s=>'<div class="card"><span>'+labels[s.key]+'</span><b>'+s.count+'</b><small>'+pct(s.from_visitors_pct)+' of visitors</small></div>').join("");
   document.querySelector("#rows").innerHTML=d.stages.map(s=>'<div class="row"><div><b>'+labels[s.key]+'</b></div><div>'+s.count+'</div><div>'+pct(s.from_previous_pct)+'</div><div>'+pct(s.from_visitors_pct)+'</div></div>').join("");
   document.querySelector("#sources").innerHTML=d.sources.length?d.sources.map(s=>'<div class="row"><div><b>'+s.source+'</b></div><div>'+s.visitors+'</div><div></div><div></div></div>').join(""):'<div class="muted">No visitor-source data yet.</div>';
- }catch(e){status.innerHTML='<div class="error">'+e.message+'</div>'}
+ }catch(e){status.textContent="Unable to refresh: "+e.message+" Previously displayed figures, if any, are not verified as current.";status.classList.add("error");}
 }
 document.querySelector("#refresh").addEventListener("click",load);
 document.querySelector("#days").addEventListener("change",load);
